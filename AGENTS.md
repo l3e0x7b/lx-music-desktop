@@ -37,7 +37,8 @@ build-config/
 publish/            版本管理与发布脚本（npm run publish）
 resources/          打包资源（图标、license 等）
 doc/                文档图片等资源
-PLAN.md             本 fork 的 mbz 作品集搜索功能开发计划（对应 opencode/feat 分支）
+PLAN.md             本 fork 的 mbz 作品集搜索功能开发计划（对应 opencode/feat 分支）；不承载代码 Review 记录正文
+REVIEW.md           本 fork 的 mbz 功能代码 Review 记录（唯一 review 归档；后续 review 相关内容一律写入本文件）
 ```
 
 ## 核心架构要点

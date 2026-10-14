@@ -59,6 +59,33 @@ export const artistChoiceState: MbzArtistChoiceState = reactive({
   resolve: null,
 })
 
+/** 版本选择候选条目（平台搜索结果，按匹配评分降序展示） */
+export declare interface MbzMatchChoiceItem {
+  /** 平台曲目信息（选定后直接用于播放/下载/加歌单） */
+  musicInfo: LX.Music.MusicInfo
+  /** 匹配评分（scoreMatch 结果，负分候选不参与展示） */
+  score: number
+}
+
+export declare interface MbzMatchChoiceState {
+  /** 是否显示播放版本选择弹窗（下载/加歌单弹窗复用 items 数据，不消费本字段） */
+  visible: boolean
+  /** 是否正在从平台搜索候选 */
+  loading: boolean
+  /** 候选列表（已按评分降序；空数组 + !loading = 平台无候选） */
+  items: MbzMatchChoiceItem[]
+  /** 等待 UI 端回调（resolveMatchChoice）；null=取消/无候选 */
+  resolve: ((choice: MbzMatchChoiceItem | null) => void) | null
+}
+
+/** 版本选择状态：播放弹窗（openMatchChoice 写入）与下载/加歌单弹窗（loadMatchChoices 写入 items）共用候选数据 */
+export const matchChoiceState: MbzMatchChoiceState = reactive({
+  visible: false,
+  loading: false,
+  items: [],
+  resolve: null,
+})
+
 export const reset = () => {
   listInfo.list = []
   listInfo.key = null

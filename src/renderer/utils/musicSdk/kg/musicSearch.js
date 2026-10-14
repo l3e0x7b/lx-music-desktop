@@ -73,13 +73,22 @@ export default {
       const key = item.Audioid + item.FileHash
       if (ids.has(key)) return
       ids.add(key)
-      list.push(this.filterData(item))
-      for (const childItem of item.Grp) {
-        const key = item.Audioid + item.FileHash
-        if (ids.has(key)) continue
-        ids.add(key)
-        list.push(this.filterData(childItem))
+      const result = this.filterData(item)
+      // 同曲跨专辑变体（Grp 归并，与 tx 的 grp 同构）：上游将子项展开进主列表的循环因去重键误用父项
+      // 恒被跳过（行为等同未展开）。现改为附加 grpList 供 mbz 版本选择展开消费——原生搜索列表
+      // 长度与顺序保持不变（实测《大人的世界》主条目归并到《超人气女组合》，《成人礼》版本在 Grp[0]）
+      const seen = new Set([key])
+      result.grpList = []
+      for (const childItem of item.Grp ?? []) {
+        // 可播性守卫（与 tx 的 media_mid 守卫对称）：缺 Audioid/FileHash 的部分字段子项不入列，
+        // 避免 mbz 版本下拉出现「可选但不可播」的候选（hash 是 kg 的播放凭证）
+        if (!childItem.Audioid || !childItem.FileHash) continue
+        const childKey = childItem.Audioid + childItem.FileHash
+        if (seen.has(childKey)) continue
+        seen.add(childKey)
+        result.grpList.push(this.filterData(childItem))
       }
+      list.push(result)
     })
     return list
   },

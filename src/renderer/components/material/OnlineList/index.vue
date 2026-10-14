@@ -145,9 +145,9 @@
     <!-- <material-flow-btn :show="isShowEditBtn && assertApiSupport(source)" :remove-btn="false" @btn-click="handleFlowBtnClick" /> -->
     <!-- <common-download-modal v-model:show="isShowDownload" :music-info="selectedDownloadMusicInfo" teleport="#view" />
     <common-download-multiple-modal v-model:show="isShowDownloadMultiple" :list="selectedList" teleport="#view" @confirm="removeAllSelect" /> -->
-    <common-list-add-modal v-model:show="isShowListAdd" :music-info="selectedAddMusicInfo" teleport="#view" />
+    <common-list-add-modal v-model:show="isShowListAdd" :music-info="selectedAddMusicInfo" :mbz-choices="mbzChoices" teleport="#view" />
     <common-list-add-multiple-modal v-model:show="isShowListAddMultiple" :music-list="addMultipleList" teleport="#view" @confirm="removeAllSelect" />
-    <common-download-modal v-model:show="isShowDownload" :music-info="selectedDownloadMusicInfo" teleport="#view" />
+    <common-download-modal v-model:show="isShowDownload" :music-info="selectedDownloadMusicInfo" :mbz-choices="mbzChoices" teleport="#view" />
     <common-download-multiple-modal v-model:show="isShowDownloadMultiple" :list="downloadMultipleList" teleport="#view" @confirm="removeAllSelect" />
     <base-menu v-model="isShowItemMenu" :menus="menus" :xy="menuLocation" item-name="name" @menu-click="handleMenuClick" />
   </div>
@@ -199,6 +199,18 @@ export default {
     },
     resolvePlaceholder: {
       type: Function,
+      default: null,
+    },
+    resolvePlaceholderInteractive: {
+      type: Function,
+      default: null,
+    },
+    loadMbzChoices: {
+      type: Function,
+      default: null,
+    },
+    mbzChoices: {
+      type: Object,
       default: null,
     },
     mbz: {
@@ -518,7 +530,10 @@ export default {
   background-color: transparent;
   border: 1px solid var(--color-300);
   border-radius: 4px;
-  padding: 1px 2px;
+  // 右侧预留原生下拉箭头区（Windows Chromium 箭头约 17px），避免选中文本与三角图标重叠；
+  // 超长文本在箭头前截断显示省略号（完整版本信息见悬浮提示 groupAlbumTip）
+  padding: 1px 20px 1px 2px;
+  text-overflow: ellipsis;
   cursor: pointer;
   outline: none;
 }

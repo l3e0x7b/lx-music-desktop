@@ -15,6 +15,9 @@
         :list="displayList"
         :no-item="listInfo.noItemLabel"
         :resolve-placeholder="resolvePlaceholder"
+        :resolve-placeholder-interactive="resolvePlaceholderInteractive"
+        :load-mbz-choices="loadMbzChoices"
+        :mbz-choices="matchChoiceState"
         :mbz="true"
         :mbz-expanded="expandedList"
         check-api-source
@@ -23,13 +26,25 @@
         @play-list="handlePlayList"
       />
     </div>
+    <!-- 播放版本选择弹窗：与艺术家选择弹窗同款交互与尺寸（候选加载完成后才显示，出现即完整内容；
+         下拉 change 即结算；关闭=放弃本次操作） -->
+    <material-modal :show="matchChoiceState.visible" :bg-close="true" @close="handleMatchChoiceCancel">
+      <main :class="$style.matchChoice">
+        <select v-model="selectedMatchId" :class="$style.matchChoiceSelect" @change="handleMatchChoiceSelect">
+          <option value="" disabled>{{ $t('search__mbz_match_choose_placeholder') }}</option>
+          <option v-if="!matchChoiceState.items.length" value="" disabled>{{ $t('search__mbz_match_empty') }}</option>
+          <option v-for="item in matchChoiceState.items" :key="item.musicInfo.id" :value="item.musicInfo.id">{{ formatMusicOptionText(item.musicInfo) }}</option>
+        </select>
+      </main>
+    </material-modal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from '@common/utils/vueTools'
 import { searchText } from '@renderer/store/search/state'
-import { listInfo, searchState, buildGroupTracks, ensureRefill } from '@renderer/store/search/mbz'
+import { listInfo, searchState, buildGroupTracks, ensureRefill, resolveMatchChoice, matchChoiceState } from '@renderer/store/search/mbz'
+import { formatMusicOptionText } from '@renderer/utils'
 import useList from './useList'
 
 interface Props {
@@ -43,6 +58,8 @@ const {
   listRef,
   search,
   resolvePlaceholder,
+  resolvePlaceholderInteractive,
+  loadMbzChoices,
   handlePlayList: handlePlayListBase,
 } = useList()
 
@@ -94,6 +111,22 @@ const handleMbzSelectRelease = ({ groupId, releaseId }: { groupId: string, relea
 }
 const handlePlayList = (index: number) => {
   void handlePlayListBase(index, displayList.value)
+}
+
+// 播放版本选择弹窗（选项文本统一走 formatMusicOptionText：歌名 · 艺术家 · 专辑名 · 时长）
+const selectedMatchId = ref('')
+// 弹窗打开时下拉回到占位项（未选择状态）
+watch(() => matchChoiceState.visible, (visible) => {
+  if (visible) selectedMatchId.value = ''
+})
+/** 下拉 change 即结算：以当前选中项确定版本（与艺术家选择弹窗交互一致） */
+const handleMatchChoiceSelect = () => {
+  const item = matchChoiceState.items.find(item => item.musicInfo.id == selectedMatchId.value)
+  if (item) resolveMatchChoice(item)
+}
+/** 关闭（右上角 × / 背景点击）：视为取消，放弃本次操作 */
+const handleMatchChoiceCancel = () => {
+  resolveMatchChoice(null)
 }
 
 // 切换页面（组件卸载）不再中断进行中的 mbz 拉取（与原生一致，后台跑完并缓存、返回秒回）；
@@ -188,5 +221,29 @@ const progressText = computed(() => {
   flex: auto;
   min-height: 0;
   position: relative;
+}
+
+.matchChoice {
+  // 与艺术家选择弹窗（SearchInput.vue .artistChoice）同款尺寸与布局
+  padding: 15px;
+  max-width: 420px;
+  min-width: 280px;
+  display: flex;
+  flex-flow: column nowrap;
+}
+
+.matchChoiceSelect {
+  // 与艺术家选择弹窗下拉（.artistChoiceSelect）同款样式
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 13px;
+  color: var(--color-font);
+  background-color: transparent;
+  border: 1px solid var(--color-300);
+  border-radius: 4px;
+  padding: 6px 8px;
+  cursor: pointer;
+  outline: none;
 }
 </style>

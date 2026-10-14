@@ -14,7 +14,7 @@ import {
   type MbzRangeResult,
 } from '@renderer/utils/musicBrainz'
 import { addHistoryWord, setSearchText } from '../action'
-import { listInfo, searchState, reset, artistChoiceState } from './state'
+import { listInfo, searchState, reset, artistChoiceState, matchChoiceState, type MbzMatchChoiceItem } from './state'
 
 const pageLimit = 30
 const matchTimeout = 8000
@@ -89,6 +89,7 @@ export const closeArtistChoice = () => {
  * mbz 模式结束（取消勾选/切源到全部/切类型）时同时停止后台自动补拉循环与补武装刷新 */
 export const abortSearch = () => {
   closeArtistChoice()
+  closeMatchChoice()
   currentSearchController?.abort()
   ensureRefillController?.abort()
   cancelAllRefills()
@@ -276,6 +277,116 @@ const matchCandidate = async(candidate: MbzCandidate, source: LX.OnlineSource): 
   return null
 }
 
+/** 版本选择候选加载序号：异步填充前校验序号未变（防止操作其他曲目时回填旧候选） */
+let matchChoiceSeq = 0
+
+/** 匹配缓存写入（LRU 淘汰）：播放弹窗选择与自动匹配（批量）共用，保证两条路径结果一致 */
+const setMatchCache = (key: string, musicInfo: LX.Music.MusicInfo) => {
+  matchCache.set(key, musicInfo)
+  if (matchCache.size > MATCH_CACHE_MAX) {
+    const oldest = matchCache.keys().next().value
+    if (oldest) matchCache.delete(oldest)
+  }
+}
+
+/**
+ * 版本候选搜索页大小（按平台，实测 2026-10-13，两错配 case《大人的世界》/《就这样吗》）：
+ * - tx：服务端上限约 50（实测 100 时返回空结果）；跨专辑条目 grp 归并 → handleResult 附加 grpList 展开
+ * - kw：rn=30 时正确专辑版本可被挤出前 30（rn=100 时返回第 1）
+ * - kg：100 可用且排序稳定（30/100 的 top3 一致）；Grp 归并与 tx 同构 → handleResult 附加 grpList 展开
+ * - mg：30 请求即返回约 40 条、正确版本均排第 1，无需调大
+ * - wy：服务端页大小封顶 20（请求 30/100 均只返回 20）、正确版本排第 1，调大无效
+ * 未列平台沿用 pageLimit，避免未验证的大页请求风险
+ */
+const candidateSearchLimit: Partial<Record<LX.OnlineSource, number>> = {
+  tx: 50,
+  kw: 100,
+  kg: 100,
+}
+
+/**
+ * 以候选标题/主歌手在目标平台搜索，按匹配评分降序返回候选（版本选择下拉的数据源）。
+ * 平台搜索把同曲跨专辑条目归并隐藏时（tx 的 grp / kg 的 Grp 归并，均由各平台 handleResult
+ * 附加为 grpList）展开为独立候选——版本选择的意义正是让用户甄别自动评分难以取舍的专辑归属
+ * （如《成人礼》vs《超人气女组合》）
+ */
+const searchMatchCandidates = async(candidate: MbzCandidate, source: LX.OnlineSource): Promise<MbzMatchChoiceItem[]> => {
+  const query = `${candidate.title} ${candidate.artists[0] || ''}`.trim()
+  const result = await music[source].musicSearch.search(query, 1, candidateSearchLimit[source] ?? pageLimit).catch(() => null)
+  const list = ((result?.list ?? []) as any[]).flatMap(item => [item, ...((item.grpList ?? []) as any[])])
+  return list
+    .map((item: any) => ({ raw: item, score: scoreMatch(item, candidate) }))
+    .filter((item: { raw: any, score: number }) => item.score >= 0)
+    .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
+    .map((item: { raw: any, score: number }) => ({
+      musicInfo: markRaw(toNewMusicInfo(item.raw)),
+      score: item.score,
+    }))
+    // 同 songmid 去重（搜索结果偶发重复行 / 主条目与变体同 id）：保序保留首个
+    .filter((item, index, arr) => arr.findIndex(x => x.musicInfo.id == item.musicInfo.id) == index)
+}
+
+/** 加载版本候选并填充 matchChoiceState（序号守卫：被更新的加载取代时返回 null，不回填旧数据） */
+const fillMatchChoices = async(candidate: MbzCandidate, source: LX.OnlineSource): Promise<MbzMatchChoiceItem[] | null> => {
+  const seq = ++matchChoiceSeq
+  matchChoiceState.items = []
+  matchChoiceState.loading = true
+  const items = await searchMatchCandidates(candidate, source)
+  if (seq != matchChoiceSeq) return null
+  matchChoiceState.items = items
+  matchChoiceState.loading = false
+  return items
+}
+
+/**
+ * 下载/加歌单弹窗：加载版本候选填充 matchChoiceState（弹窗内下拉消费），不弹独立选择弹窗；
+ * 返回 null 仅表示已被更新的加载取代（弹窗下拉以 matchChoiceState 实时数据为准）
+ */
+export const loadMatchChoices = async(candidate: MbzCandidate, source: LX.OnlineSource): Promise<MbzMatchChoiceItem[] | null> => {
+  // 若有残留的播放选择弹窗待决，先取消（两者共用候选数据，后开的操作胜出）
+  matchChoiceState.resolve?.(null)
+  matchChoiceState.resolve = null
+  matchChoiceState.visible = false
+  return fillMatchChoices(candidate, source)
+}
+
+/**
+ * 打开播放版本选择弹窗：候选加载完成后才显示（与艺术家选择弹窗一致——出现即完整内容，
+ * 避免加载态→内容态的宽度跳变），UI 端 resolveMatchChoice 结算；
+ * 返回选中的平台曲目（写入匹配缓存供批量操作复用），null=用户关闭弹窗（放弃本次操作，上游静默中止；
+ * 无候选时弹窗内以空态选项展示原因，同样由用户关闭后静默返回 null）
+ */
+export const openMatchChoice = async(candidate: MbzCandidate, source: LX.OnlineSource): Promise<LX.Music.MusicInfo | null> => {
+  // 结算可能残留的上一弹窗（快速连续操作时 resolve 会被覆盖，先取消避免悬挂）
+  matchChoiceState.resolve?.(null)
+  matchChoiceState.resolve = null
+  const items = await fillMatchChoices(candidate, source)
+  // 被更新的加载（快速操作其他曲目）或下载/加歌单操作取代：按取消处理，弹窗不显示
+  if (!items) return null
+  matchChoiceState.visible = true
+  return await new Promise<LX.Music.MusicInfo | null>(resolve => {
+    matchChoiceState.resolve = choice => {
+      if (choice) setMatchCache(`${source}__${candidate.key}`, choice.musicInfo)
+      resolve(choice ? choice.musicInfo : null)
+    }
+  })
+}
+
+/** 结算播放版本选择：item=选中候选，null=取消（×/背景点击/中止） */
+export const resolveMatchChoice = (choice: MbzMatchChoiceItem | null) => {
+  if (!matchChoiceState.visible) return
+  matchChoiceState.visible = false
+  const resolve = matchChoiceState.resolve
+  matchChoiceState.resolve = null
+  matchChoiceState.items = []
+  resolve?.(choice)
+}
+
+/** 关闭播放版本选择弹窗（取消）：新搜索/清空搜索框/中止时调用，避免旧 promise 悬挂与弹窗残留 */
+export const closeMatchChoice = () => {
+  resolveMatchChoice(null)
+}
+
 /**
  * 播放时的即时平台匹配（结果缓存，重复点击不重复请求）
  */
@@ -287,13 +398,7 @@ export const matchOnPlay = async(candidate: MbzCandidate, source: LX.OnlineSourc
   if (pending) return pending
   const task = (async() => {
     const match = await matchCandidate(candidate, source)
-    if (match) {
-      matchCache.set(key, match)
-      if (matchCache.size > MATCH_CACHE_MAX) {
-        const oldest = matchCache.keys().next().value
-        if (oldest) matchCache.delete(oldest)
-      }
-    }
+    if (match) setMatchCache(key, match)
     return match
   })()
   pendingMatch.set(key, task)
@@ -453,6 +558,7 @@ export const search = async(text: string, source: LX.OnlineSource, page: number)
     // 清空搜索框（v-show 隐藏，组件不卸载）：中止进行中的拉取 + 后台自动补拉循环 + 补武装刷新，
     // 并关闭可能打开的艺术家选择弹窗；同时清空已选艺术家记忆——用户清空后重搜同词应重新弹选择器，而非沿用旧选择
     closeArtistChoice()
+    closeMatchChoice()
     currentSearchController?.abort()
     ensureRefillController?.abort()
     cancelAllRefills()
@@ -464,6 +570,7 @@ export const search = async(text: string, source: LX.OnlineSource, page: number)
   }
   // 新搜索替换前一个：中止旧拉取、关闭仍打开的艺术家选择弹窗（其进行中请求停止，结果丢弃、不入缓存）
   closeArtistChoice()
+  closeMatchChoice()
   currentSearchController?.abort()
   const searchController = new AbortController()
   currentSearchController = searchController

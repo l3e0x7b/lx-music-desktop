@@ -80,3 +80,15 @@ export const decodeName = (str: string | null = '') => {
   if (!str) return ''
   return new window.DOMParser().parseFromString(str, 'text/html').body.textContent
 }
+
+
+/**
+ * 曲目选项文本：歌名 · 艺术家 · 专辑名 · 时长（空值自动省略，圆点连接）
+ * mbz 版本选择下拉（播放/下载/加歌单）的统一选项格式
+ */
+export const formatMusicOptionText = (musicInfo: LX.Music.MusicInfo) => {
+  return [musicInfo.name, musicInfo.singer, musicInfo.meta?.albumName, musicInfo.interval]
+    .map(value => String(value ?? '').trim())
+    .filter(Boolean)
+    .join(' · ')
+}

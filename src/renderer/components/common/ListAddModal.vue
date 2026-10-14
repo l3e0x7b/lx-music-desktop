@@ -2,8 +2,21 @@
   <material-modal :show="show" :bg-close="bgClose" :teleport="teleport" max-width="70%" min-width="200px" @close="handleClose">
     <main :class="$style.main">
       <h2>{{ $t('list_add__' + (isMove ? 'title_first_move' : 'title_first_add')) }}&nbsp;<span :class="$style.name">{{ currentMusicInfo.name }}</span>&nbsp;{{ $t('list_add__title_last') }}</h2>
+      <!-- mbz 占位曲目：歌单按钮上方合并版本下拉（选定版本后歌单按钮才可用） -->
+      <select v-if="isMbzChoiceVisible" v-model="selectedVersionId" :class="$style.versionSelect" @change="handleVersionChange">
+        <option value="" disabled>{{ $t('search__mbz_match_choose_placeholder') }}</option>
+        <template v-if="mbzChoices.loading">
+          <option value="" disabled>{{ $t('search__mbz_match_loading') }}</option>
+        </template>
+        <template v-else-if="!mbzChoices.items.length">
+          <option value="" disabled>{{ $t('search__mbz_match_empty') }}</option>
+        </template>
+        <template v-else>
+          <option v-for="item in mbzChoices.items" :key="item.musicInfo.id" :value="item.musicInfo.id">{{ formatMusicOptionText(item.musicInfo) }}</option>
+        </template>
+      </select>
       <div class="scroll" :class="$style.btnContent">
-        <base-btn v-for="(item, index) in lists" :key="item.id" :class="$style.btn" :aria-label="$t('list_add__btn_title', { name: item.name })" :disabled="item.isExist" @click="handleClick(index)">{{ item.name }}</base-btn>
+        <base-btn v-for="(item, index) in lists" :key="item.id" :class="$style.btn" :aria-label="$t('list_add__btn_title', { name: item.name })" :disabled="item.isExist || (isMbzChoiceVisible && !selectedVersion)" @click="handleClick(index)">{{ item.name }}</base-btn>
         <base-btn :class="[$style.btn, $style.newList, isEditing ? $style.editing : null]" :aria-label="$t('lists__new_list_btn')" @click="handleEditing($event)">
           <svg version="1.1" xmlns="http://www.w3.org/2000/svg" xlink="http://www.w3.org/1999/xlink" viewBox="0 0 42 42" space="preserve">
             <use xlink:href="#icon-addTo" />
@@ -18,12 +31,13 @@
 
 <script>
 // import { mapMutations } from 'vuex'
-import { watch, ref, onBeforeUnmount } from '@common/utils/vueTools'
+import { watch, ref, computed, onBeforeUnmount } from '@common/utils/vueTools'
 import { defaultList, loveList, userLists } from '@renderer/store/list/state'
 import { addListMusics, moveListMusics, createUserList, getMusicExistListIds } from '@renderer/store/list/action'
 import useKeyDown from '@renderer/utils/compositions/useKeyDown'
 import { useI18n } from '@root/lang'
 import { dialog } from '@renderer/plugins/Dialog'
+import { formatMusicOptionText } from '@renderer/utils'
 
 export default {
   props: {
@@ -61,6 +75,11 @@ export default {
       type: String,
       default: '#root',
     },
+    // mbz 版本候选（含 items/loading 的响应式状态）；null=非 mbz 场景，不渲染版本下拉
+    mbzChoices: {
+      type: [Object, null],
+      default: null,
+    },
   },
   emits: ['update:show'],
   setup(props) {
@@ -69,6 +88,12 @@ export default {
     const lists = ref([])
 
     const currentMusicInfo = ref({})
+
+    // mbz 版本下拉的选中项（MusicInfo）；未选定时为 null，歌单按钮不可用
+    const selectedVersion = ref(null)
+    const selectedVersionId = ref('')
+    // Boolean 收敛：mbzChoices 为对象时返回其真值，语义与类型双明确
+    const isMbzChoiceVisible = computed(() => Boolean(props.mbzChoices && typeof props.musicInfo?.id == 'string' && props.musicInfo.id.startsWith('mbz__')))
 
     const checkMusicExist = (musicInfo) => {
       const mid = musicInfo.id
@@ -99,6 +124,8 @@ export default {
         }
         return
       }
+      selectedVersion.value = null
+      selectedVersionId.value = ''
       if (!props.musicInfo) return lists.value = []
 
       currentMusicInfo.value = 'progress' in props.musicInfo ? props.musicInfo.metadata.musicInfo : props.musicInfo
@@ -107,6 +134,14 @@ export default {
 
       stopWatchUserList = watch(userLists, getList)
     })
+
+    /** 版本下拉 change：以所选版本为目标曲目并重算歌单已存在状态（不同版本曲目 id 不同） */
+    const handleVersionChange = () => {
+      const item = props.mbzChoices?.items?.find(item => item.musicInfo.id == selectedVersionId.value)
+      selectedVersion.value = item?.musicInfo ?? null
+      if (selectedVersion.value) currentMusicInfo.value = selectedVersion.value
+      getList()
+    }
 
     onBeforeUnmount(() => {
       if (stopWatchUserList) {
@@ -120,6 +155,11 @@ export default {
       lists,
       checkMusicExist,
       currentMusicInfo,
+      selectedVersion,
+      selectedVersionId,
+      isMbzChoiceVisible,
+      handleVersionChange,
+      formatMusicOptionText,
     }
   },
   data() {
@@ -207,6 +247,23 @@ export default {
 
 .name {
   color: var(--color-primary);
+}
+
+.versionSelect {
+  // 与艺术家选择弹窗下拉（SearchInput.vue .artistChoiceSelect）同款样式；
+  // 本弹窗 main 无统一内边距（h2 自带 padding），故用 margin 手动留出 15px 边距
+  display: block;
+  width: calc(100% - 30px);
+  box-sizing: border-box;
+  font-size: 13px;
+  color: var(--color-font);
+  background-color: transparent;
+  border: 1px solid var(--color-300);
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin: 0 15px 15px;
+  cursor: pointer;
+  outline: none;
 }
 
 .btnContent {

@@ -2,9 +2,17 @@ import { dialog } from '@renderer/plugins/Dialog'
 
 /**
  * 占位曲目（如 MusicBrainz 候选）解析：在播放/下载/加歌单前即时替换为平台匹配结果
+ * - resolvePlaceholder：静默解析（批量链路 resolveList 使用）
+ * - resolvePlaceholderInteractive：交互式解析（单曲播放/稍后播放使用，mbz 下弹版本选择弹窗）
  */
-export default ({ props }: { props: { resolvePlaceholder?: (musicInfo: LX.Music.MusicInfo) => Promise<LX.Music.MusicInfo | null> } }) => {
+export default ({ props }: { props: {
+  resolvePlaceholder?: (musicInfo: LX.Music.MusicInfo) => Promise<LX.Music.MusicInfo | null>
+  resolvePlaceholderInteractive?: (musicInfo: LX.Music.MusicInfo) => Promise<LX.Music.MusicInfo | null>
+} }) => {
   const resolveTarget = async(musicInfo: LX.Music.MusicInfo): Promise<LX.Music.MusicInfo | null> => {
+    // 交互式解析（mbz 版本选择弹窗）：null=用户关闭弹窗放弃本次操作（无候选时弹窗内已以空态选项
+    // 展示原因），静默返回，不弹「未匹配到该曲目」提示
+    if (props.resolvePlaceholderInteractive) return props.resolvePlaceholderInteractive(musicInfo)
     if (!props.resolvePlaceholder) return musicInfo
     const resolved = await props.resolvePlaceholder(musicInfo)
     if (!resolved) {

@@ -14,6 +14,7 @@ export default ({ selectedList, props, removeAllSelect, emit }: {
   props: {
     list: LX.Music.MusicInfoOnline[]
     resolvePlaceholder?: (musicInfo: LX.Music.MusicInfo) => Promise<LX.Music.MusicInfo | null>
+    resolvePlaceholderInteractive?: (musicInfo: LX.Music.MusicInfo) => Promise<LX.Music.MusicInfo | null>
   }
   removeAllSelect: () => void
   emit: (event: 'show-menu' | 'play-list' | 'togglePage', ...args: any[]) => void
