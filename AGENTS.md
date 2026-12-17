@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-- 项目名称：LX Music（洛雪音乐助手）桌面版，本仓库 `l3e0x7b/lx-music-desktop` 是上游 `lyswhut/lx-music-desktop` 的 fork（分支 `opencode/feat`，当前特性：mbz 作品集搜索）。
+- 项目名称：LX Music（洛雪音乐助手）桌面版，本仓库 `l3e0x7b/lx-music-desktop` 是上游 `lyswhut/lx-music-desktop` 的 fork（分支 `feature`，当前特性：mbz 作品集搜索）。
 - 项目用途：给予桌面听歌用户的跨平台（Windows 7+ / macOS / Linux）Electron 音乐软件。它不做音源托管：从用户选择的"音乐源"（User API 脚本）获取搜索结果与音频链接，提供在线搜索、歌单与排行榜、本地音乐库、歌词显示（含独立桌面歌词窗口）、下载、多设备数据同步、开放 API 等功能。
 
 ## Tech Stack
@@ -37,7 +37,7 @@
 - **原生绑定**：win 常规构建使用 `better-sqlite3` npm prebuilds；linux 与 win7（Electron 22）路径使用 `build-config/lib/` 中上游保留的二进制。**不得修改 `build-config/lib/` 中的二进制**；需要更新时参考 `build-config/lib-update.js`。`build-config/deps.js` 的 `beforePack` 会临时将 `node_modules/better-sqlite3/binding.gyp` 重命名为 `.bak`，打包结束由 `afterPack` 还原。
 - **依赖与版本约束**：升级依赖前先确认，并遵守 `.ncurc.js` 的 `reject` 清单（electron、vue、vue-router、comlink、undici、webpack、eslint 等固定版本，不要随 `npm-check-updates` 升级）；依赖变更需同步 `package.json` 与 `package-lock.json`。
 - **fork 交付约定**（仅适用于本仓库）：版本号跟随上游 master（当前 `2.12.7`）；仅构建 win 绿色版 `lx-music-desktop-v{version}-mbz-win_x64-green.7z`；`build-config/build-pack.js` 的 `publish` 指向 `l3e0x7b/lx-music-desktop`，产物命名带 `-mbz-` 标识；以上 fork 改动在合并上游时属于需保护的本地改动。
-- **与上游同步**：直接 `git merge origin/master`（保留历史，不 rebase），同步后将分支发布到 `origin/opencode/feat`。mbz 本地改动集中在 `build-config/build-pack.js`、`src/common/types/music.d.ts`、`src/lang/*`、mbz store/组件/列表与设置页；`src/renderer/utils/musicSdk/kg/musicSearch.js` 的 Grp 归并段与上游有重叠（冲突时取本地 `grpList` 实现，其语义已覆盖上游去重修复）。每次合并后执行复核清单：
+- **与上游同步**：直接 `git merge origin/master`（保留历史，不 rebase），同步后将分支发布到 `origin/feature`。mbz 本地改动集中在 `build-config/build-pack.js`、`src/common/types/music.d.ts`、`src/lang/*`、mbz store/组件/列表与设置页；`src/renderer/utils/musicSdk/kg/musicSearch.js` 的 Grp 归并段与上游有重叠（冲突时取本地 `grpList` 实现，其语义已覆盖上游去重修复）。每次合并后执行复核清单：
   1. 核对 fork 改动未被覆盖：`build-pack.js` 的 owner `l3e0x7b` 与 `-mbz-` green 命名；`src/lang/*` 的 mbz keys 四语齐全（含 `ko-kr.json`）；`music.d.ts` 的 mbz 字段。
   2. 清理废弃产物：上游若弃用 native 二进制，删除 `build-config/lib/` 中对应的 `.node` 孤儿文件（如 qrc_decode 已纯 JS 化）。
   3. 依赖与版本：`npm install`（postinstall 复制 better-sqlite3 prebuilds），确认 `package.json` version 已随上游提升，并更新本文件「Project Overview / Common Commands」中的版本描述。
